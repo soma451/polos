@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Polos Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-sidebar-v2/css/leaflet-sidebar.min.css"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+
+  <style>
+    body, html { margin:0; padding:0; height:100%; }
+    #map { height:100%; width:100%; }
+    .sidebar-content { font-size:14px; }
+    .layer-list { list-style:none; padding:0; margin:0; }
+    .layer-list li { padding:8px; border-bottom:1px solid #ddd; cursor:pointer; }
+    .layer-list li:hover { background:#f0f0f0; }
+    .layer-list li.active-item { background:#0078ff; color:white; font-weight:bold; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Sidebar -->
+  <div id="sidebar" class="leaflet-sidebar">
+    <div class="leaflet-sidebar-tabs">
+      <ul role="tablist">
+        <li><a href="#list" role="tab"><i class="fa fa-layer-group"></i></a></li>
+        <li><a href="#info" role="tab"><i class="fa fa-info"></i></a></li>
+      </ul>
+    </div>
+
+    <div class="leaflet-sidebar-content">
+      <!-- List of polygons -->
+      <div class="leaflet-sidebar-pane active" id="list">
+        <h1 class="leaflet-sidebar-header">Polos</h1>
+        <ul id="layer-list" class="layer-list"></ul>
+      </div>
+
+      <!-- Polygon info -->
+      <div class="leaflet-sidebar-pane" id="info">
+        <h1 class="leaflet-sidebar-header">Feature Info
+          <span class="leaflet-sidebar-close"><i class="fa fa-caret-left"></i></span>
+        </h1>
+        <div id="feature-info" class="sidebar-content">
+          <p>Select a polygon from the map or the list.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-sidebar-v2/js/leaflet-sidebar.min.js"></script>
+
+  <script>
+    // Initialize map
+    var map = L.map('map').setView([23.5, -102], 5);
+
+    // Base layer
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Sidebar
+    var sidebar = L.control.sidebar({
+      autopan: true,
+      container: 'sidebar',
+      closeButton: false,
+      position: 'right'
+    }).addTo(map);
+
+    // Styles
+    function defaultStyle() { return { color: "blue", weight: 2, fillOpacity: 0.4 }; }
+    var highlightStyle = { color: "red", weight: 4, fillOpacity: 0.6 };
+
+    var currentLayer = null;
+    var currentListItem = null;
+    var layers = {}; 
+
+    // Function to show polygon info
+    function showFeatureInfo(feature, layer, listItem) {
+      // Reset previous polygon
+      if (currentLayer) currentLayer.setStyle(defaultStyle());
+      // Reset previous list item
+      if (currentListItem) currentListItem.classList.remove("active-item");
+
+      // Highlight polygon
+      layer.setStyle(highlightStyle);
+      currentLayer = layer;
+
+      // Highlight list item
+      if (listItem) {
+        listItem.classList.add("active-item");
+        currentListItem = listItem;
+      }
+
+      // Zoom to polygon
+      map.fitBounds(layer.getBounds());
+
+      // Show properties
+      let html = "<h3>" + (feature.properties.name || "Polygon") + "</h3><ul>";
+      for (let key in feature.properties) {
+        html += "<li><b>" + key + ":</b> " + feature.properties[key] + "</li>";
+      }
+      html += "</ul>";
+      document.getElementById("feature-info").innerHTML = html;
+      sidebar.open("info");
+    }
+
+    // Polos files
+    const geojsonFiles = {
+      "01 Seybaplaya, Campeche": "polos/01_seybaplaya_i_campeche.geojson",
+      "02 San Jerónimo, Chihuahua": "polos/02_san_jeronimo_chihuahua.geojson",
+      "03 Centro Logístico e Industrial de Durango": "polos/03_centro_logistico_e_industrial_de_durango_durango.geojson",
+      "04 Nezahualcóyotl, México": "polos/04_nezahualcoyotl_mexico.geojson",
+      "05 Puerta del Bajío, Celaya, Guanajuato": "polos/05_puerta_del_bajio_celaya_guanajuato.geojson",
+      "06 Reserva Zapotlán, Hidalgo": "polos/06_reserva_zapotlan_hidalgo.geojson",
+      "07 Parque Industrial Bajío, Michoacán": "polos/07_parque_industrial_bajio_michoacan.geojson",
+      "08 Capital de la Tecnología y la Sostenibilidad, Puebla": "polos/08_capital_de_la_tecnologia_y_la_sostenibilidad_puebla.geojson",
+      "09 Chetumal, Quintana Roo": "polos/09_chetumal_quintana_roo.geojson",
+      "10 Topolobampo, Sinaloa": "polos/10_topolobampo_sinaloa.geojson",
+      "11 Hermosillo, Sonora": "polos/11_hermosillo_sonora.geojson",
+      "12 Puerto de Altamira, Tamaulipas": "polos/12_puerto_de_altamira_tamaulipas.geojson",
+      "13 Huamantla, Tlaxcala": "polos/13_huamantla_tlaxcala.geojson",
+      "14 Tuxpan, Veracruz": "polos/14_tuxpan_veracruz.geojson",
+      "15 Centro de Economía Circular, Tula, Hidalgo": "polos/15_centro_de_economia_circular_tula_hidalgo.geojson"
+    };
+
+    const listEl = document.getElementById("layer-list");
+
+    // Load files + build list
+    Object.entries(geojsonFiles).forEach(([name, url]) => {
+      fetch(url)
+        .then(res => res.json())
+        .then(data => {
+          let layer = L.geoJSON(data, {
+            style: defaultStyle,
+            onEachFeature: function(feature, l) {
+              l.on("click", () => showFeatureInfo(feature, l, li));
+            }
+          }).addTo(map);
+
+          layers[name] = layer;
+
+          // Add to list
+          let li = document.createElement("li");
+          li.textContent = name;
+          li.onclick = () => {
+            let feature = layer.toGeoJSON().features[0];
+            showFeatureInfo(feature, layer, li);
+          };
+          listEl.appendChild(li);
+        });
+    });
+  </script>
+</body>
+</html>
